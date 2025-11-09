@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kafka Migration Test Tool</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🚀 Kafka Migration Test Tool</h1>
+      <p class="subtitle">Monitor Producer/Consumer Lag during MM2 Migration</p>
+    </header>
+
+    <div class="main-content">
+      <!-- Producer Configuration -->
+      <section class="card">
+        <h2>📤 Producer Configuration (Source Kafka)</h2>
+        <div class="form-group">
+          <label for="producer-brokers">Kafka 브로커 주소:</label>
+          <input type="text" id="producer-brokers" placeholder="localhost:9092" value="localhost:9092">
+          <small>쉼표로 구분된 브로커 목록 (예: broker1:9092,broker2:9092)</small>
+        </div>
+        <div class="form-group">
+          <label for="producer-topic">토픽 이름:</label>
+          <input type="text" id="producer-topic" placeholder="test-topic" value="test-topic">
+        </div>
+        
+        <!-- Speed Control -->
+        <div class="form-group">
+          <label for="messages-per-second">
+            ⚡ 전송 속도 (초당 몇 개씩 보낼까요?)
+          </label>
+          <div class="preset-buttons">
+            <button type="button" class="btn-preset" data-speed="10">느리게 (10/s)</button>
+            <button type="button" class="btn-preset" data-speed="100">보통 (100/s)</button>
+            <button type="button" class="btn-preset" data-speed="1000">빠르게 (1,000/s)</button>
+            <button type="button" class="btn-preset" data-speed="10000">매우 빠르게 (10,000/s)</button>
+          </div>
+          <input type="number" id="messages-per-second" placeholder="100" value="100" min="1" max="100000">
+          <small class="info-text">💡 1초에 <strong id="speed-display">100</strong>개의 메시지를 전송합니다</small>
+        </div>
+
+        <!-- Estimated Info -->
+        <div class="info-box">
+          <strong>📊 예상 정보:</strong><br>
+          • 메시지 번호는 1부터 시작해서 Stop할 때까지 계속 증가합니다 (1→2→3→4...)<br>
+          • 1분에 약 <strong id="calc-per-minute">6,000</strong>개 메시지 전송<br>
+          • 10분에 약 <strong id="calc-per-10min">60,000</strong>개 메시지 전송
+        </div>
+
+        <div class="button-group">
+          <button id="producer-init" class="btn btn-primary">Initialize</button>
+          <button id="producer-start" class="btn btn-success" disabled>Start</button>
+          <button id="producer-stop" class="btn btn-warning" disabled>Stop</button>
+          <button id="producer-disconnect" class="btn btn-danger" disabled>Disconnect</button>
+        </div>
+      </section>
+
+      <!-- Consumer Configuration -->
+      <section class="card">
+        <h2>📥 Consumer Configuration (Target Kafka)</h2>
+        <div class="form-group">
+          <label for="consumer-brokers">Kafka 브로커 주소:</label>
+          <input type="text" id="consumer-brokers" placeholder="localhost:9092" value="localhost:9092">
+          <small>쉼표로 구분된 브로커 목록 (예: broker1:9092,broker2:9092)</small>
+        </div>
+        <div class="form-group">
+          <label for="consumer-topic">토픽 이름:</label>
+          <input type="text" id="consumer-topic" placeholder="test-topic" value="test-topic">
+        </div>
+        <div class="form-group">
+          <label for="consumer-group">Consumer Group ID:</label>
+          <input type="text" id="consumer-group" placeholder="test-group" value="test-group">
+          <small>동일한 그룹 ID는 메시지를 나눠서 처리합니다</small>
+        </div>
+        <div class="button-group">
+          <button id="consumer-init" class="btn btn-primary">Initialize</button>
+          <button id="consumer-start" class="btn btn-success" disabled>Start</button>
+          <button id="consumer-stop" class="btn btn-warning" disabled>Stop</button>
+          <button id="consumer-disconnect" class="btn btn-danger" disabled>Disconnect</button>
+        </div>
+      </section>
+
+      <!-- Monitoring Dashboard -->
+      <section class="card">
+        <h2>📊 Real-time Monitoring</h2>
+        
+        <div class="stats-grid">
+          <!-- Producer Stats -->
+          <div class="stat-card">
+            <h3>Producer Stats</h3>
+            <div class="stat-item">
+              <span class="stat-label">Status:</span>
+              <span id="producer-status" class="stat-value">Not Connected</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Total Sent:</span>
+              <span id="total-sent" class="stat-value">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Current Sequence:</span>
+              <span id="current-sequence" class="stat-value">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Last Message:</span>
+              <pre id="last-sent-message" class="message-preview">-</pre>
+            </div>
+          </div>
+
+          <!-- Consumer Stats -->
+          <div class="stat-card">
+            <h3>Consumer Stats</h3>
+            <div class="stat-item">
+              <span class="stat-label">Status:</span>
+              <span id="consumer-status" class="stat-value">Not Connected</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Total Received:</span>
+              <span id="total-received" class="stat-value">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Last Message:</span>
+              <pre id="last-received-message" class="message-preview">-</pre>
+            </div>
+          </div>
+
+          <!-- Lag Stats -->
+          <div class="stat-card lag-card">
+            <h3>Lag & Missing Messages</h3>
+            <div class="stat-item">
+              <span class="stat-label">Consumer Lag:</span>
+              <span id="consumer-lag" class="stat-value lag-value">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Missing Messages:</span>
+              <span id="missing-count" class="stat-value">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Missing Sequences:</span>
+              <pre id="missing-sequences" class="message-preview">-</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="connection-status">
+          <span id="ws-status" class="status-indicator">⚪ WebSocket: Connecting...</span>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      <p>Kafka Migration Test Tool v1.0.0 | Built with Node.js, Express, and KafkaJS</p>
+    </footer>
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
+
